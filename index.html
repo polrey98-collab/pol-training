@@ -224,7 +224,9 @@
     #toast{position:fixed;bottom:calc(var(--nav) + var(--safe-b) + 12px);left:50%;transform:translateX(-50%) translateY(16px);background:var(--text);color:var(--bg);padding:10px 20px;border-radius:20px;font-family:var(--ff-d);font-size:13px;font-weight:700;letter-spacing:.06em;opacity:0;transition:all .3s;z-index:300;white-space:nowrap;pointer-events:none;max-width:90vw;text-align:center}
     #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
     /* v4.0 — plan semanal (fuerza + cardio) */
-    .wk{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:14px}
+    .wk{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:10px}
+    .wk-nav{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;font-family:var(--ff-d);font-size:12px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--text2)}
+    .wk-nav button{background:none;border:none;color:var(--text2);font-size:24px;line-height:1;padding:2px 12px;cursor:pointer}
     .wk-d{display:flex;flex-direction:column;align-items:center;gap:4px;padding:7px 0 8px;border-radius:12px;border:1.5px solid var(--border);background:var(--bg2);cursor:pointer;-webkit-user-select:none;user-select:none;min-width:0}
     .wk-d.sel{border-color:var(--text)}
     .wk-d.today .wk-n{color:var(--text)}
@@ -435,8 +437,8 @@
   <div id="toast"></div>
 </div>
 <script>
-const APP_VERSION='4.0.0';
-const APP_DATE='30 diciembre 2026';
+const APP_VERSION='4.0.1';
+const APP_DATE='31 diciembre 2026';
 const SK='pol-v2',ASK='pol-active-v2',RK='pol-routines-v2',GHK='pol-gh-token',GHSK='pol-gh-sha',GHLAST='pol-gh-last-ok',GHHIST='pol-gh-hist-last',GHPEND='pol-gh-pending',GHDEL='pol-gh-deleted',CIRC=2*Math.PI*80;
 const COLORS={'Pecho/Trí':'#dc2626','Espalda/Hombro':'#2563eb','Pierna/Bíc':'#16a34a','Complementario':'#64748b','Cardio':'#ea580c','Running':'#ea580c','Pádel':'#9333ea','Escalada':'#ca8a04','Otro':'#6b7280'};
 const DAYS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
@@ -856,7 +858,7 @@ const REF_DEF={
   z2_hr:{lbl:'FC Zona 2',unit:'ppm',sub:'rango de los rodajes',free:true}
 };
 const SHORT_T={'Pierna/Bíc':'PIERNA','Pecho/Trí':'PECHO','Espalda/Hombro':'ESPAL.','Complementario':'COMPL.'};
-let homeSel=null,otherOpen=false;
+let homeSel=null,otherOpen=false,wkOff=0;
 function paceSec(p){if(!PACE_RE.test(String(p||'')))return null;const[m,s]=String(p).split(':').map(Number);return s<60?m*60+s:null;}
 function secPace(x){x=Math.round(x);return`${Math.floor(x/60)}:${String(x%60).padStart(2,'0')}`;}
 function targetStr(t){
@@ -874,7 +876,7 @@ function sessOf(ds){return D.sessions.filter(s=>s.date===ds);}
 function planFor(ds){return(D.plan||[]).filter(p=>p.date===ds).sort((a,b)=>PLAN_KINDS.indexOf(a.kind)-PLAN_KINDS.indexOf(b.kind));}
 function planDone(p){
   return D.sessions.find(s=>s.plan_id===p.id)||
-    (p.kind==='fuerza'?D.sessions.find(s=>s.date===p.date&&s.type===p.type):
+    (p.kind==='fuerza'?(D.sessions.find(s=>s.date===p.date&&s.type===p.type)||D.sessions.find(s=>s.type===p.type&&weekStart(s.date)===weekStart(p.date)&&!planFor(s.date).some(q=>q.kind==='fuerza'&&q.type===p.type))):
      p.kind==='cardio'?D.sessions.find(s=>s.date===p.date&&s.type==='Cardio'&&!s.plan_id):null)||null;
 }
 function pillOf(p){
@@ -883,8 +885,9 @@ function pillOf(p){
   return{t:'—',c:null};
 }
 function renderWeek(){
-  const t=today(),ws=weekStart(homeSel||t),L=['L','M','X','J','V','S','D'];
-  document.getElementById('home-week').innerHTML=Array.from({length:7},(_,i)=>{
+  const t=today(),ws=homeSel?weekStart(homeSel):dateAdd(weekStart(t),7*wkOff),L=['L','M','X','J','V','S','D'];
+  const we=dateAdd(ws,6),lbl=ws===weekStart(t)?'Esta semana':ws===dateAdd(weekStart(t),7)?'Semana que viene':ws===dateAdd(weekStart(t),-7)?'Semana pasada':`${parseInt(ws.slice(8))}/${parseInt(ws.slice(5,7))} – ${parseInt(we.slice(8))}/${parseInt(we.slice(5,7))}`;
+  document.getElementById('home-week').innerHTML=`<div class="wk-nav"><button onclick="moveWeek(-1)" aria-label="Semana anterior">‹</button><span>${lbl}</span><button onclick="moveWeek(1)" aria-label="Semana siguiente">›</button></div>`+Array.from({length:7},(_,i)=>{
     const ds=dateAdd(ws,i),ps=planFor(ds),main=ps.find(p=>p.kind!=='descanso')||ps[0];
     let pill=main?pillOf(main):null,done=ps.length&&ps.filter(p=>p.kind!=='descanso').every(p=>planDone(p))&&ps.some(p=>p.kind!=='descanso');
     let extra=ps.filter(p=>p.kind!=='descanso').length>1?'+':'',unplanned=false;
@@ -893,7 +896,8 @@ function renderWeek(){
     return`<div class="wk-d${ds===(homeSel||t)?' sel':''}${ds===t?' today':''}" onclick="selDay('${ds}')"><div class="wk-n">${L[i]} ${parseInt(ds.slice(8))}</div><div class="wk-t${!pill||!pill.c?' rest':''}${unplanned?' past':''}" style="${pill&&pill.c?(unplanned?'color:'+pill.c+';':'background:'+pill.c+';'):''}">${pill?esc(pill.t)+extra:'·'}</div><div class="wk-ok">${done?'✓':''}</div></div>`;
   }).join('');
 }
-function selDay(ds){if(!/^\d{4}-\d{2}-\d{2}$/.test(ds))return;homeSel=ds===today()?null:ds;renderHome();}
+function selDay(ds){if(!/^\d{4}-\d{2}-\d{2}$/.test(ds))return;homeSel=ds===today()?null:ds;if(!homeSel)wkOff=0;renderHome();}
+function moveWeek(n){const base=homeSel?weekStart(homeSel):dateAdd(weekStart(today()),7*wkOff);const nw=dateAdd(base,7*n);wkOff=Math.round((new Date(nw+'T12:00:00')-new Date(weekStart(today())+'T12:00:00'))/(7*864e5));homeSel=wkOff===0?null:nw;renderHome();}
 function blocksHtml(p){
   return(p.blocks||[]).map(b=>{const tg=targetStr(b.target);return`<div class="pb"><div class="pb-name">${esc(b.name)}</div><div class="pb-row"><div class="pb-detail">${esc(b.detail||'')}</div>${tg?`<div class="pb-target">${esc(tg)}</div>`:''}</div>${b.extra?`<div class="pb-extra">${esc(b.extra)}</div>`:''}${b.why?`<div class="pb-why">${esc(b.why)}</div>`:''}</div>`;}).join('');
 }
@@ -912,15 +916,21 @@ function planCardHtml(p,ds,idx){
     return`<div class="pc" style="border-color:${c}55"><div class="pc-hd"><div class="pc-kicker">${kicker} · fuerza</div><div class="pc-title" style="color:${c}">${esc(p.type)}</div>${p.title?`<div class="pc-meta">${esc(p.title)}</div>`:''}${p.note?`<div class="pc-note">${esc(p.note)}</div>`:''}</div>${doneHtml(done)}${!done&&isT&&R[p.type]?(AS&&AS.type===p.type?`<div class="pc-act"><button class="btn btn-p" style="background:${c}" onclick="openActiveSession()">▶ Continuar sesión</button></div>`:`<div class="pc-act"><button class="btn btn-p" style="background:${c}" onclick="startPlanned('${ds}',${idx})">▶ Empezar ${esc(p.type)}</button></div>`):''}</div>`;
   }
   const meta=[p.modality&&p.modality!==p.title?p.modality:'',p.duration_min?`~${p.duration_min} min`:'',p.where].filter(Boolean).join(' · ');
-  return`<div class="pc" style="border-color:#ea580c55"><div class="pc-hd"><div class="pc-kicker">${kicker} · cardio</div><div class="pc-title" style="color:#ea580c">${esc(p.title||p.modality||'Cardio')}</div>${meta?`<div class="pc-meta">${esc(meta)}</div>`:''}${p.note?`<div class="pc-note">${esc(p.note)}</div>`:''}</div>${doneHtml(done)}${blocksHtml(p)}${p.coach?`<div class="pc-coach">${esc(p.coach)}</div>`:''}${!done&&ds<=today()?`<div class="pc-act"><div class="pc-hint">Al acabar, pásale el Garmin a Claude y lo registra él.</div></div>`:''}</div>`;
+  return`<div class="pc" style="border-color:#ea580c55"><div class="pc-hd"><div class="pc-kicker">${kicker} · cardio</div><div class="pc-title" style="color:#ea580c">${esc(p.title||p.modality||'Cardio')}</div>${meta?`<div class="pc-meta">${esc(meta)}</div>`:''}${p.note?`<div class="pc-note">${esc(p.note)}</div>`:''}</div>${doneHtml(done)}${blocksHtml(p)}${p.coach?`<div class="pc-coach">${esc(p.coach)}</div>`:''}${ds<=today()?`<div class="pc-act"><div class="pb-name">Notas para Claude</div><textarea class="note-ta" data-pid="${p.id}" oninput="savePN(this)" placeholder="Pesos del trineo, tiempos por estación, escalas (gemelo D, muñeca I…)">${esc((D.plan_notes||{})[p.id]||'')}</textarea>${!done?`<div class="pc-hint">Al acabar, pásale el Garmin a Claude y lo registra él. Estas notas le llegan en el export.</div>`:''}</div>`:''}</div>`;
 }
+function savePN(el){const id=el.dataset.pid;if(!PLAN_ID.test(id||''))return;D.plan_notes=D.plan_notes||{};const v=el.value.slice(0,2000);if(v)D.plan_notes[id]=v;else delete D.plan_notes[id];save();}
 function startPlanned(ds,i){const p=planFor(ds)[i];if(!p||p.kind!=='fuerza'||!R[p.type])return;curType=p.type;startSession();}
 function toggleOther(){otherOpen=!otherOpen;renderHome();}
 function renderPlanCard(){
   const ds=homeSel||today(),ps=planFor(ds),el=document.getElementById('plan-card');
   if(!(D.plan||[]).length){el.innerHTML='';return false;}
+  const last=D.plan.reduce((m,p)=>p.date>m?p.date:m,'');
+  const stale=last<dateAdd(today(),2)?`<div class="pc" style="border-color:var(--accent)"><div class="pc-hd"><div class="pc-kicker" style="color:var(--accent)">📅 ${last<today()?'El plan se ha acabado':'El plan se acaba el '+fmtD(last)}</div><div class="pc-note">Pídele a Claude la semana siguiente e importa el JSON.</div></div></div>`:'';
   const ss=sessOf(ds),kick=ds===today()?'Hoy':`${DAYS[new Date(ds+'T12:00:00').getDay()]} ${parseInt(ds.slice(8))}`;
-  el.innerHTML=ps.length?ps.map((p,i)=>planCardHtml(p,ds,i)).join(''):ss.length?ss.map(x=>`<div class="pc"><div class="pc-hd"><div class="pc-kicker">${kick} · fuera de plan</div><div class="pc-title" style="color:${col(x.type)}">${esc(x.type==='Cardio'&&x.cardio?x.cardio.modality:x.type)}</div></div>${doneHtml(x)}</div>`).join(''):`<div class="pc"><div class="pc-hd"><div class="pc-kicker">${kick}</div><div class="pc-note">Sin nada planificado.</div></div></div>`;
+  const matched=new Set(ps.map(p=>planDone(p)).filter(Boolean).map(x=>x.id));
+  const extraSs=ps.length?ss.filter(x=>!matched.has(x.id)):[];
+  const extraHtml=extraSs.map(x=>`<div class="pc"><div class="pc-hd"><div class="pc-kicker">${kick} · fuera de plan</div><div class="pc-title" style="color:${col(x.type)};font-size:24px">${esc(x.type==='Cardio'&&x.cardio?x.cardio.modality:x.type)}</div></div>${doneHtml(x)}</div>`).join('');
+  el.innerHTML=stale+(ps.length?ps.map((p,i)=>planCardHtml(p,ds,i)).join('')+extraHtml:ss.length?ss.map(x=>`<div class="pc"><div class="pc-hd"><div class="pc-kicker">${kick} · fuera de plan</div><div class="pc-title" style="color:${col(x.type)}">${esc(x.type==='Cardio'&&x.cardio?x.cardio.modality:x.type)}</div></div>${doneHtml(x)}</div>`).join(''):`<div class="pc"><div class="pc-hd"><div class="pc-kicker">${kick}</div><div class="pc-note">Sin nada planificado.</div></div></div>`);
   return true;
 }
 // ─── PANTALLA CARDIO ─────────────────────────────────────────────────────────
@@ -931,12 +941,13 @@ function renderCPlan(){
     const done=planDone(p),tgs=(p.blocks||[]).map(b=>targetStr(b.target)).filter(Boolean),main=tgs.find(x=>/\d/.test(x))||tgs[0]||'';
     const d=new Date(p.date+'T12:00:00');
     return`<div class="cl-card"${p.date===t?' style="border-color:#ea580c;border-left-color:#ea580c"':''}><div class="cl-hd" onclick="toggleCl(${i})"><div class="cl-day">${DAYS[d.getDay()].slice(0,3)}<br>${parseInt(p.date.slice(8))}</div><div class="cl-info"><div class="cl-title">${esc(p.title||p.modality||'Cardio')}</div><div class="cl-main">${esc([p.duration_min?`~${p.duration_min} min`:'',main].filter(Boolean).join(' · '))}</div></div><div class="cl-st">${done?'✅':p.date<t?'⚪':''}</div></div><div class="cl-body" id="clb-${i}">${doneHtml(done)}${blocksHtml(p)}${p.coach?`<div class="pc-coach">${esc(p.coach)}</div>`:''}</div></div>`;
-  }).join(''):`<div class="cs-row"><div class="cs-p">Sin cardio planificado. Pídele el plan a Claude.</div></div>`;
+  }).join(''):`<div class="cs-row"><div class="cs-l">Sin plan de cardio</div><div class="cs-p">Pídele el plan a Claude e impórtalo en Datos → Importar JSON. Aparecerá aquí y en la semana de Hoy.</div></div>`;
   const r=D.refs||{};
   document.getElementById('cplan-refs').innerHTML=`<div class="ref-grid">${Object.entries(REF_DEF).map(([k,d])=>{const v=r[k];return`<div class="ref-c"><div class="lbl">${esc(d.lbl)}</div><div class="ref-v${v?'':' none'}">${v?esc(v)+`<span style="font-size:13px;color:var(--text3);font-weight:700"> ${esc(d.unit)}</span>`:'Test pendiente'}</div><div class="ref-s">${esc(d.sub)}</div></div>`;}).join('')}</div>${r.updated?`<div class="ref-up">Actualizado: ${fmtD(r.updated)}${r.note?' · '+esc(r.note):''}</div>`:''}`;
   const last=D.sessions.filter(s=>s.type==='Cardio'&&s.cardio).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
-  document.getElementById('cplan-last').innerHTML=last.length?last.map(s=>{const p=s.plan_id?(D.plan||[]).find(x=>x.id===s.plan_id):null;const laps=Array.isArray(s.cardio.laps)?s.cardio.laps:[];return`<div class="cs-row"><div class="cs-d">${DAYS[new Date(s.date+'T12:00:00').getDay()]} ${fmtD(s.date)}${p?' · '+esc(p.title||''):''}</div><div class="cs-l">${esc(cardioLine(s.cardio))}</div>${s.cardio.route?`<div class="cs-p">${esc(s.cardio.route)}</div>`:''}${laps.length?`<div class="cs-laps">${laps.map(esc).join('<br>')}</div>`:''}</div>`;}).join(''):`<div class="cs-row"><div class="cs-p">Aún no hay sesiones de cardio.</div></div>`;
+  document.getElementById('cplan-last').innerHTML=last.length?last.map(s=>{const p=s.plan_id?(D.plan||[]).find(x=>x.id===s.plan_id):null;const laps=Array.isArray(s.cardio.laps)?s.cardio.laps:[];return`<div class="cs-row" style="cursor:pointer" onclick="openCardioHist()"><div class="cs-d">${DAYS[new Date(s.date+'T12:00:00').getDay()]} ${fmtD(s.date)}${p?' · '+esc(p.title||''):''}</div><div class="cs-l">${esc(cardioLine(s.cardio))}</div>${s.cardio.route?`<div class="cs-p">${esc(s.cardio.route)}</div>`:''}${laps.length?`<div class="cs-laps">${laps.map(esc).join('<br>')}</div>`:''}</div>`;}).join(''):`<div class="cs-row"><div class="cs-p">Aún no hay sesiones de cardio.</div></div>`;
 }
+function openCardioHist(){go('hist');const f=document.getElementById('filt-sel');if(f&&[...f.options].some(o=>o.value==='Cardio')){f.value='Cardio';renderHist();}}
 function toggleCl(i){const b=document.getElementById(`clb-${i}`);if(b)b.classList.toggle('open');}
 // ─── VALIDACIÓN DEL PLAN IMPORTADO ───────────────────────────────────────────
 function str(v,n){return typeof v==='string'?v.slice(0,n):undefined;}
@@ -984,8 +995,9 @@ function renderHome(){
   const hasPlan=renderPlanCard();
   const tp=planFor(today()).find(p=>p.kind==='fuerza');
   if(!curType)curType=(tp&&R[tp.type]?tp.type:null)||DAY_MAP[dow]||nextInRotation();
-  document.getElementById('other-tg').style.display=hasPlan?'flex':'none';
-  document.getElementById('other-sec').style.display=!hasPlan||otherOpen||AS?'block':'none';
+  const todayPlanned=planFor(today()).some(p=>p.kind!=='descanso');
+  document.getElementById('other-tg').style.display=hasPlan&&todayPlanned?'flex':'none';
+  document.getElementById('other-sec').style.display=!hasPlan||!todayPlanned||otherOpen||AS?'block':'none';
   document.getElementById('other-chev').textContent=otherOpen?'▴':'▾';
   const c=col(curType);
   document.getElementById('home-type').innerHTML=`<div style="font-family:var(--ff-d);font-size:34px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;line-height:1.05;color:${c};">${curType}</div>`;
@@ -1426,7 +1438,7 @@ function doClaudeExport(){
   // 4. Construir export
   // 5. Plan (v4.0): últimos 14 días + todo lo futuro, y referencias de los tests
   const pFrom=dateAdd(today(),-14);
-  const out={app_version:APP_VERSION,sessions:merged,cycle_meta:D.cycle_meta||{},reports:lastReport,routines:R,plan:(D.plan||[]).filter(p=>p.date>=pFrom),refs:D.refs||{}};
+  const out={app_version:APP_VERSION,sessions:merged,cycle_meta:D.cycle_meta||{},reports:lastReport,routines:R,plan:(D.plan||[]).filter(p=>p.date>=pFrom),refs:D.refs||{},plan_notes:D.plan_notes||{}};
   const json=JSON.stringify(out,null,2);
   const filename=`claude-export-${today()}.json`;
   // Descargar como archivo
