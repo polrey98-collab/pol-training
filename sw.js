@@ -1,8 +1,8 @@
-// POL · ENTRENO — Service Worker v4.0.1
+// POL · ENTRENO — Service Worker v4.0.2
 // Estrategia: cache-first para el shell de la app + fuentes.
 // Las llamadas a api.github.com (backups) van siempre a red — nunca se cachean.
 
-const CACHE = 'pol-entreno-v4.0.1';
+const CACHE = 'pol-entreno-v4.0.2';
 
 const SHELL = [
   './',

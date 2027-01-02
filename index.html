@@ -437,8 +437,8 @@
   <div id="toast"></div>
 </div>
 <script>
-const APP_VERSION='4.0.1';
-const APP_DATE='31 diciembre 2026';
+const APP_VERSION='4.0.2';
+const APP_DATE='2 enero 2027';
 const SK='pol-v2',ASK='pol-active-v2',RK='pol-routines-v2',GHK='pol-gh-token',GHSK='pol-gh-sha',GHLAST='pol-gh-last-ok',GHHIST='pol-gh-hist-last',GHPEND='pol-gh-pending',GHDEL='pol-gh-deleted',CIRC=2*Math.PI*80;
 const COLORS={'Pecho/Trí':'#dc2626','Espalda/Hombro':'#2563eb','Pierna/Bíc':'#16a34a','Complementario':'#64748b','Cardio':'#ea580c','Running':'#ea580c','Pádel':'#9333ea','Escalada':'#ca8a04','Otro':'#6b7280'};
 const DAYS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
@@ -872,12 +872,20 @@ function targetStr(t){
 }
 function dateAdd(ds,n){const d=new Date(ds+'T12:00:00');d.setDate(d.getDate()+n);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
 function weekStart(ds){const d=new Date(ds+'T12:00:00');const w=(d.getDay()+6)%7;return dateAdd(ds,-w);}
-function sessOf(ds){return D.sessions.filter(s=>s.date===ds);}
+function sessOf(ds){return D.sessions.filter(s=>s.date===ds&&hasLog(s));}
 function planFor(ds){return(D.plan||[]).filter(p=>p.date===ds).sort((a,b)=>PLAN_KINDS.indexOf(a.kind)-PLAN_KINDS.indexOf(b.kind));}
+// ¿La sesión tiene algo registrado? (cardio, alguna serie hecha o notas). Una sesión vacía no cuenta como hecha.
+function hasLog(s){
+  if(s.cardio)return true;
+  if((s.blocks||[]).some(b=>(b.exercises||[]).some(e=>!e.skipped&&((e.setData&&e.setData.length)||(e.sets&&e.sets!=='—')))))return true;
+  return!!(s.raw_notes||(s.general_feeling&&s.general_feeling!=='Sin valoración'));
+}
+// Un día del plan está hecho SOLO si hay una sesión registrada ese mismo día y de ese tipo,
+// o una sesión enlazada a mano con plan_id. Nunca por otra sesión igual en otro día de la semana.
 function planDone(p){
-  return D.sessions.find(s=>s.plan_id===p.id)||
-    (p.kind==='fuerza'?(D.sessions.find(s=>s.date===p.date&&s.type===p.type)||D.sessions.find(s=>s.type===p.type&&weekStart(s.date)===weekStart(p.date)&&!planFor(s.date).some(q=>q.kind==='fuerza'&&q.type===p.type))):
-     p.kind==='cardio'?D.sessions.find(s=>s.date===p.date&&s.type==='Cardio'&&!s.plan_id):null)||null;
+  return D.sessions.find(s=>s.plan_id===p.id&&hasLog(s))||
+    (p.kind==='fuerza'?D.sessions.find(s=>s.date===p.date&&s.type===p.type&&hasLog(s)):
+     p.kind==='cardio'?D.sessions.find(s=>s.date===p.date&&s.type==='Cardio'&&!s.plan_id&&hasLog(s)):null)||null;
 }
 function pillOf(p){
   if(p.kind==='fuerza')return{t:SHORT_T[p.type]||'FUERZA',c:col(p.type)};
